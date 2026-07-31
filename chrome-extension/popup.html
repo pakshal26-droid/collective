@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Locker Room</title>
+
+    <style>
+      :root {
+        color-scheme: light;
+      }
+
+      body {
+        margin: 0;
+        width: 320px;
+        min-height: 300px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #eaff00;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      }
+
+      .container {
+        text-align: center;
+        width: 100%;
+        padding: 20px;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: 20px;
+        letter-spacing: 6px;
+        font-weight: 700;
+        color: #000;
+      }
+
+      p {
+        margin-top: 8px;
+        font-size: 13px;
+        color: #000;
+        opacity: 0.8;
+      }
+
+      /* ---- Save button ---- */
+      .save-btn {
+        margin-top: 40px;
+        width: 220px;
+        height: 56px;
+        border-radius: 999px;
+        border: none;
+        font-size: 20px;
+        font-weight: 600;
+        background: #3f67b1;
+        color: #fff;
+        cursor: pointer;
+        box-shadow: 6px 6px 0px #000;
+        transition: all 0.15s ease;
+      }
+
+      .save-btn:active {
+        transform: translate(3px, 3px);
+        box-shadow: 3px 3px 0px #000;
+      }
+
+      .save-btn:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+      }
+
+      /* ---- Login form ---- */
+      .login-form {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        margin-top: 20px;
+        padding: 0 20px;
+      }
+
+      .login-form input {
+        width: 100%;
+        height: 40px;
+        border: 2px solid #000;
+        border-radius: 10px;
+        padding: 0 12px;
+        font-size: 14px;
+        background: #fff;
+        outline: none;
+        box-sizing: border-box;
+      }
+
+      .login-form input:focus {
+        border-color: #3f67b1;
+      }
+
+      .login-btn {
+        width: 100%;
+        height: 44px;
+        border-radius: 10px;
+        border: none;
+        font-size: 15px;
+        font-weight: 600;
+        background: #000;
+        color: #eaff00;
+        cursor: pointer;
+        margin-top: 4px;
+        transition: opacity 0.15s ease;
+      }
+
+      .login-btn:hover {
+        opacity: 0.85;
+      }
+
+      .login-btn:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+
+      /* ---- Status / misc ---- */
+      #status {
+        margin-top: 12px;
+        font-size: 12px;
+        color: #000;
+        opacity: 0.7;
+      }
+
+      .status-error {
+        color: #d32f2f !important;
+        opacity: 1 !important;
+      }
+
+      .status-success {
+        color: #2e7d32 !important;
+        opacity: 1 !important;
+      }
+
+      .signout-link {
+        margin-top: 16px;
+        font-size: 11px;
+        color: #000;
+        opacity: 0.5;
+        cursor: pointer;
+        background: none;
+        border: none;
+        text-decoration: underline;
+      }
+
+      .signout-link:hover {
+        opacity: 0.8;
+      }
+
+      .hidden {
+        display: none !important;
+      }
+
+      .user-email {
+        font-size: 11px;
+        color: #000;
+        opacity: 0.5;
+        margin-top: 4px;
+      }
+    </style>
+  </head>
+
+  <body>
+    <!-- Login View -->
+    <div id="loginView" class="container">
+      <h1>LOCKER ROOM</h1>
+      <p>sign in to start saving</p>
+
+      <form class="login-form" id="loginForm">
+        <input type="email" id="email" placeholder="Email" required />
+        <input type="password" id="password" placeholder="Password" required minlength="6" />
+        <button type="submit" class="login-btn" id="loginBtn">Sign In</button>
+      </form>
+
+      <div id="loginStatus"></div>
+    </div>
+
+    <!-- Save View -->
+    <div id="saveView" class="container hidden">
+      <h1>LOCKER ROOM</h1>
+      <p>one click to save everything you read</p>
+      <div id="userEmail" class="user-email"></div>
+
+      <button id="saveBtn" class="save-btn">save</button>
+
+      <div id="saveStatus"></div>
+
+      <button id="signoutBtn" class="signout-link">sign out</button>
+    </div>
+
+    <script src="popup.js"></script>
+  </body>
+</html>
