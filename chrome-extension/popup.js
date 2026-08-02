@@ -1,6 +1,6 @@
 // ============ CONFIGURATION ============
 // Set your production API URL here. Falls back to ngrok for local dev.
-const API_BASE = "" || "https://1cd4-2405-201-7-d1dc-a5ff-ff4a-7da3-9339.ngrok-free.app";
+const API_BASE = "https://collective-mc8s.onrender.com" || "https://1cd4-2405-201-7-d1dc-a5ff-ff4a-7da3-9339.ngrok-free.app";
 
 // Supabase config (same as your web app)
 const SUPABASE_URL = "https://fgjnaqhmkteiatumlczs.supabase.co";

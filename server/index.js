@@ -37,14 +37,18 @@ async function requireAuth(req, res, next) {
 
 const app = express();
 
-// CORS: allow configured origins + Chrome extensions
-const allowedOrigins = (process.env.ALLOWED_ORIGINS || 'http://localhost:5173').split(',');
+// CORS: allow configured origins + Chrome extensions + local dev
+const envOrigins = process.env.ALLOWED_ORIGINS
+  ? process.env.ALLOWED_ORIGINS.split(',').map(o => o.trim()).filter(Boolean)
+  : [];
+const allowedOrigins = Array.from(new Set([...envOrigins, 'http://localhost:5173', 'http://localhost:5174']));
+
 app.use(cors({
   origin: (origin, callback) => {
     // Allow requests with no origin (Chrome extensions, curl, server-to-server)
     if (!origin) return callback(null, true);
     if (allowedOrigins.includes(origin)) return callback(null, true);
-    callback(new Error('Not allowed by CORS'));
+    callback(new Error(`Not allowed by CORS: ${origin}`));
   },
 }));
 app.use(express.json());
@@ -185,7 +189,15 @@ async function unfurlLink(url) {
 
   // Standard OG scraping
   try {
-    const { result } = await ogs({ url, timeout: 10000 });
+    const { result } = await ogs({
+      url,
+      timeout: 10000,
+      fetchOptions: {
+        headers: {
+          'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+        },
+      },
+    });
     const image = result.ogImage?.[0]?.url || result.twitterImage?.[0]?.url || null;
     return {
       title: result.ogTitle || result.twitterTitle || result.dcTitle || url,
@@ -195,7 +207,7 @@ async function unfurlLink(url) {
       url, favicon: result.favicon || null,
     };
   } catch (err) {
-    console.error('Unfurl error:', err.message);
+    console.error('Unfurl error:', err?.message || err?.error || err);
     return {
       title: url, description: '', image: null,
       siteName: platform.name, platform: platform.name,
