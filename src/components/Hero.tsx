@@ -35,7 +35,7 @@ export default function Hero({ onOpenAuth }: { onOpenAuth?: (opts: { mode: 'sign
           <span aria-hidden className="text-ink-faint">→</span>
         </motion.a>
 
-        <h1 className="max-w-[16ch] text-[5.5rem] font-display text-display text-balance leading-[0.82]">
+        <h1 className="max-w-[16ch] font-display text-display text-balance leading-[0.82]">
           <MaskedLines
             lines={[
               "A place for what",
@@ -48,7 +48,7 @@ export default function Hero({ onOpenAuth }: { onOpenAuth?: (opts: { mode: 'sign
 
         <motion.p
           variants={fadeUp}
-          className="mt-10 text-[1rem] max-w-[46ch] text-lead text-ink-muted text-pretty"
+          className="mt-10 max-w-[46ch] text-lead text-ink-muted text-pretty"
         >
           Locker Room keeps everything you read, watch and save then quietly draws the
           connections you didn&apos;t know existed.
