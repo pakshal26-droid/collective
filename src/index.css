@@ -1,52 +1,201 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+@import "tailwindcss";
+@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600;700&display=swap');
 
-:root {
-  --bg: #ffffff;
-  --bg-secondary: #f8f9fa;
-  --bg-sidebar: #fafafa;
-  --border: #e5e7eb;
-  --border-light: #f0f0f0;
-  --text: #111827;
-  --text-secondary: #6b7280;
-  --text-muted: #9ca3af;
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
-  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08), 0 2px 4px rgba(0, 0, 0, 0.04);
-  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.12), 0 4px 8px rgba(0, 0, 0, 0.06);
-  --radius: 12px;
-  --radius-sm: 8px;
-  --font: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+@theme {
+  --color-paper: #fbfbfa;
+  --color-paper-sunk: #f4f4f2;
+  --color-ink: #0a0a0b;
+  --color-ink-soft: #3a3a3e;
+  --color-ink-muted: #86868b;
+  --color-ink-faint: #b8b8bd;
+  --color-line: #e8e8e5;
+  --color-line-soft: #f0f0ee;
+  --color-accent: #6a3fe0;
+  --color-accent-soft: #8b6bef;
+  --color-accent-wash: #f1ecfe;
+  --color-ember: #d4713a;
 
-  /* Platform colors */
-  --color-x: #000000;
-  --color-instagram: #E1306C;
-  --color-reddit: #FF4500;
-  --color-youtube: #FF0000;
-  --color-linkedin: #0A66C2;
-  --color-substack: #FF6719;
-  --color-pinterest: #E60023;
-  --color-github: #333333;
-  --color-web: #6B7280;
+  --text-display: clamp(2.75rem, 7.2vw, 6.5rem);
+  --text-display--line-height: 0.82;
+  --text-display--letter-spacing: -0.03em;
+  --text-title: clamp(2rem, 4.4vw, 3.75rem);
+  --text-title--line-height: 1;
+  --text-title--letter-spacing: -0.025em;
+  --text-head: clamp(1.5rem, 2.4vw, 2rem);
+  --text-head--line-height: 1.15;
+  --text-head--letter-spacing: -0.02em;
+  --text-lead: clamp(1rem, 1.35vw, 1.1875rem);
+  --text-lead--line-height: 1.55;
+  --text-body: 0.9375rem;
+  --text-body--line-height: 1.65;
+  --text-micro: 0.75rem;
+  --text-micro--line-height: 1.4;
+  --text-micro--letter-spacing: 0.08em;
+
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 28px;
+  --radius-2xl: 40px;
+
+  --shadow-card: 0 1px 2px rgb(10 10 11 / 0.04), 0 8px 24px -8px rgb(10 10 11 / 0.08);
+  --shadow-lift: 0 2px 4px rgb(10 10 11 / 0.04), 0 18px 44px -12px rgb(10 10 11 / 0.14);
+  --shadow-float: 0 4px 8px rgb(10 10 11 / 0.03), 0 40px 90px -24px rgb(10 10 11 / 0.2);
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-swift: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --ease-in-out-soft: cubic-bezier(0.65, 0, 0.35, 1);
+
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Instrument Serif', Georgia, serif;
+  --font-serif: 'Instrument Serif', Georgia, serif;
 }
 
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
+@layer base {
+  :root {
+    --dur-1: 160ms;
+    --dur-2: 320ms;
+    --dur-3: 620ms;
+    --dur-4: 950ms;
+    --dur-5: 1500ms;
+    --dot: rgb(10 10 11 / 0.13);
+    --dot-gap: 26px;
+
+    --bg: #ffffff;
+    --bg-secondary: #f8f9fa;
+    --bg-sidebar: #fafafa;
+    --border: #e5e7eb;
+    --border-light: #f0f0f0;
+    --text: #111827;
+    --text-secondary: #6b7280;
+    --text-muted: #9ca3af;
+    --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+    --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08), 0 2px 4px rgba(0, 0, 0, 0.04);
+    --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.12), 0 4px 8px rgba(0, 0, 0, 0.06);
+    --radius: 12px;
+    --font: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+
+    /* Platform colors */
+    --color-x: #000000;
+    --color-instagram: #E1306C;
+    --color-reddit: #FF4500;
+    --color-youtube: #FF0000;
+    --color-linkedin: #0A66C2;
+    --color-substack: #FF6719;
+    --color-pinterest: #E60023;
+    --color-github: #333333;
+    --color-web: #6B7280;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background: var(--color-paper);
+    color: var(--color-ink);
+    min-height: 100vh;
+    width: 100vw;
+    overflow-x: hidden;
+  }
+
+  #root {
+    min-height: 100vh;
+    width: 100vw;
+    display: flex;
+  }
 }
 
-body {
-  font-family: var(--font);
-  background: var(--bg);
-  color: var(--text);
-  overflow: hidden;
-  height: 100vh;
-  width: 100vw;
-}
+@layer components {
+  .grid-field {
+    background-image: radial-gradient(var(--dot) 1px, transparent 1px);
+    background-size: var(--dot-gap) var(--dot-gap);
+  }
 
-#root {
-  height: 100vh;
-  width: 100vw;
-  display: flex;
+  .intro-camera {
+    --z-from: 1.7;
+    --z-25: 1.28;
+    --z-50: 0.97;
+    --z-75: 0.73;
+    --z-to: 0.55;
+    animation: intro-camera 1.85s cubic-bezier(0.45, 0, 0.55, 1) 0.3s both;
+    will-change: transform;
+  }
+
+  @media (min-width: 640px) {
+    .intro-camera {
+      --z-from: 4.2;
+      --z-25: 2.66;
+      --z-50: 1.69;
+      --z-75: 1.07;
+      --z-to: 0.68;
+    }
+  }
+
+  .font-display {
+    font-family: 'Instrument Serif', Georgia, serif;
+  }
+
+  .intro-card {
+    animation: intro-card 0.9s var(--ease-out-expo) both;
+  }
+
+  .intro-veil {
+    animation: intro-veil 0.7s var(--ease-in-out-soft) 2.15s both;
+  }
+
+  @keyframes intro-camera {
+    0% {
+      transform: scale(var(--z-from));
+    }
+
+    25% {
+      transform: scale(var(--z-25));
+    }
+
+    50% {
+      transform: scale(var(--z-50));
+    }
+
+    75% {
+      transform: scale(var(--z-75));
+    }
+
+    100% {
+      transform: scale(var(--z-to));
+    }
+  }
+
+  @keyframes intro-card {
+    from {
+      opacity: 0;
+      transform: translate(-50%, -50%) rotate(var(--rot)) scale(0.72);
+      filter: blur(7px);
+    }
+
+    to {
+      opacity: 1;
+      transform: translate(-50%, -50%) rotate(var(--rot)) scale(1);
+      filter: blur(0);
+    }
+  }
+
+  @keyframes intro-veil {
+    from {
+      opacity: 1;
+      filter: blur(0);
+    }
+
+    to {
+      opacity: 0;
+      filter: blur(12px);
+    }
+  }
+
+  .reveal-mask {
+    display: block;
+    overflow: hidden;
+    padding-block: 0.16em;
+    margin-block: -0.16em;
+  }
 }
 
 /* ============ SIDEBAR ============ */
@@ -359,7 +508,7 @@ body {
   line-height: 1.4;
 }
 
-.card-idea-outline li + li {
+.card-idea-outline li+li {
   margin-top: 4px;
 }
 
@@ -670,7 +819,9 @@ body {
 }
 
 @keyframes spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* ============ EMPTY STATE ============ */
@@ -1087,8 +1238,13 @@ body {
 }
 
 @keyframes shimmer {
-  0% { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
+  0% {
+    background-position: 200% 0;
+  }
+
+  100% {
+    background-position: -200% 0;
+  }
 }
 
 /* ============ AUTH MODAL ============ */

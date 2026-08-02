@@ -5,6 +5,7 @@ import SearchBar from './components/SearchBar';
 import LinkDropZone from './components/LinkDropZone';
 import SummaryDrawer from './components/SummaryDrawer';
 import CollectionList from './components/CollectionList';
+import LandingPage from './components/LandingPage';
 import Auth from './components/Auth';
 import { supabase } from './utils/supabase';
 
@@ -49,6 +50,8 @@ export default function App() {
   const [connections, setConnections] = useState([]);
   const [collections, setCollections] = useState([]);
   const [activeCollectionId, setActiveCollectionId] = useState(null);
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [authMode, setAuthMode] = useState('signin');
   const initialLoadDone = useRef(false);
 
   // Load cards and connections from server on mount
@@ -380,7 +383,21 @@ export default function App() {
           />
         </>
       ) : (
-        <Auth onAuthSuccess={() => {}} />
+        <>
+          <LandingPage
+            onOpenAuth={({ mode }) => {
+              setAuthMode(mode || 'signin');
+              setShowAuthModal(true);
+            }}
+          />
+          {showAuthModal && (
+            <Auth
+              initialMode={authMode}
+              onClose={() => setShowAuthModal(false)}
+              onAuthSuccess={() => setShowAuthModal(false)}
+            />
+          )}
+        </>
       )}
     </>
   );

@@ -1,8 +1,9 @@
 import { useState } from 'react';
+import { X } from 'lucide-react';
 import { supabase } from '../utils/supabase';
 
-export default function Auth({ onAuthSuccess }) {
-  const [isSignUp, setIsSignUp] = useState(false);
+export default function Auth({ onAuthSuccess, onClose, initialMode = 'signin' }) {
+  const [isSignUp, setIsSignUp] = useState(initialMode === 'signup');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -37,8 +38,32 @@ export default function Auth({ onAuthSuccess }) {
   };
 
   return (
-    <div className="auth-overlay">
-      <div className="auth-modal">
+    <div className="auth-overlay" onClick={onClose}>
+      <div className="auth-modal" onClick={(e) => e.stopPropagation()}>
+        {onClose && (
+          <button
+            type="button"
+            className="auth-close-btn"
+            onClick={onClose}
+            title="Close"
+            style={{
+              position: 'absolute',
+              top: 16,
+              right: 16,
+              background: 'none',
+              border: 'none',
+              cursor: 'pointer',
+              color: 'var(--text-secondary)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: 4,
+              borderRadius: 6,
+            }}
+          >
+            <X size={18} />
+          </button>
+        )}
         <div className="auth-header">
           <h1>Locker Room</h1>
         </div>
