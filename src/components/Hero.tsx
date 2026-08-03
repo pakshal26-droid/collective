@@ -21,7 +21,7 @@ export default function Hero({ onOpenAuth }: { onOpenAuth?: (opts: { mode: 'sign
         variants={stagger(0.09, wait)}
         initial="hidden"
         animate="show"
-        className="flex flex-col items-center mt-10"
+        className="flex flex-col items-center "
       >
         <motion.a
           variants={fadeUp}
@@ -35,12 +35,12 @@ export default function Hero({ onOpenAuth }: { onOpenAuth?: (opts: { mode: 'sign
           <span aria-hidden className="text-ink-faint">→</span>
         </motion.a>
 
-        <h1 className="max-w-[16ch] font-display text-display text-balance leading-[0.82]">
+        <h1 className="max-w-[16ch]  font-minister text-display text-balance leading-[0.82]">
           <MaskedLines
             lines={[
-              "A place for what",
+              "Second brain for",
               <>
-                you <em className="italic text-accent">consume</em>
+                what you <span className="text-accent font-minister">read</span>
               </>,
             ]}
           />
@@ -50,37 +50,45 @@ export default function Hero({ onOpenAuth }: { onOpenAuth?: (opts: { mode: 'sign
           variants={fadeUp}
           className="mt-10 max-w-[46ch] text-lead text-ink-muted text-pretty"
         >
-          Locker Room keeps everything you read, watch and save then quietly draws the
+          Your Locker saves everything you read and topics you wanna go down the rabit hole for and then quietly draws the
           connections you didn&apos;t know existed.
         </motion.p>
 
-        <motion.div
+        <motion.form
           variants={fadeUp}
-          id="download"
-          className="mt-10 flex flex-col items-center gap-4 sm:flex-row"
+          id="waitlist-form"
+          className="mt-10 flex w-full max-w-[300px] flex-col items-stretch gap-4"
+          onSubmit={(e) => { e.preventDefault(); onOpenAuth?.({ mode: 'signup' }); }}
         >
-          <Magnetic strength={0.4} radius={70}>
-            <button
-              type="button"
-              onClick={() => onOpenAuth?.({ mode: 'signup' })}
-              className="group relative flex items-center gap-2.5 overflow-hidden rounded-full bg-ink px-7 py-3.5 text-[14px] font-medium text-paper shadow-[var(--shadow-lift)] transition-transform duration-500 ease-[var(--ease-out-expo)] hover:scale-[1.035] active:scale-[0.985] cursor-pointer"
-            >
-              Get Started for Free
-              <span
-                aria-hidden
-                className="absolute inset-0 -translate-x-full bg-[linear-gradient(100deg,transparent,rgb(255_255_255/0.22),transparent)] transition-transform duration-[900ms] ease-[var(--ease-out-expo)] group-hover:translate-x-full"
-              />
-            </button>
-          </Magnetic>
+          <input
+            type="email"
+            placeholder="Enter your email"
+            required
+            className="w-full rounded-md border mt-[-15px] border-line-soft bg-white/60 backdrop-blur-sm px-4 py-3 text-[14px] text-center text-ink placeholder:text-ink-muted shadow-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent transition-all"
+          />
+          <div className="w-full [&>div]:w-full">
+            <Magnetic strength={0.4} radius={70}>
+              <button
+                type="submit"
+                className="group relative flex w-full items-center justify-center gap-2.5 overflow-hidden rounded-md bg-ink px-7 py-3 text-[14px] font-medium text-paper shadow-[var(--shadow-lift)] transition-transform duration-500 ease-[var(--ease-out-expo)] hover:scale-[1.035] active:scale-[0.985] cursor-pointer"
+              >
+                Join the waitlist
+                <span
+                  aria-hidden
+                  className="absolute inset-0 -translate-x-full bg-[linear-gradient(100deg,transparent,rgb(255_255_255/0.22),transparent)] transition-transform duration-[900ms] ease-[var(--ease-out-expo)] group-hover:translate-x-full"
+                />
+              </button>
+            </Magnetic>
+          </div>
 
           <button
             type="button"
             onClick={() => onOpenAuth?.({ mode: 'signin' })}
-            className="text-[14px] text-ink-muted underline-offset-4 transition-colors duration-300 hover:text-ink hover:underline cursor-pointer"
+            className="mt-1 text-[12px] text-ink-muted underline-offset-4 transition-colors duration-300 hover:text-ink hover:underline cursor-pointer text-center"
           >
             Already have an account? Sign In
           </button>
-        </motion.div>
+        </motion.form>
 
         <motion.p variants={fadeUp} className="mt-5 text-[12px] text-ink-faint">
           Free tier included · Chrome extension & web app

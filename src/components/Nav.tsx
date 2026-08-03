@@ -8,7 +8,7 @@ import { INTRO_DELAY } from "./Intro";
 const LINKS = [
   { label: "Canvas", href: "#canvas" },
   { label: "Features", href: "#craft" },
-  { label: "Pricing", href: "#pricing" },
+  // { label: "Pricing", href: "#pricing" },
 ];
 
 export default function Nav({ onOpenAuth }: { onOpenAuth?: (opts: { mode: 'signin' | 'signup' }) => void }) {
@@ -39,11 +39,10 @@ export default function Nav({ onOpenAuth }: { onOpenAuth?: (opts: { mode: 'signi
     >
       <nav
         aria-label="Primary"
-        className={`flex items-center gap-1 rounded-full py-1.5 pl-2.5 pr-1.5 transition-[background-color,box-shadow,backdrop-filter] duration-500 ${
-          lifted
-            ? "bg-white/72 shadow-[var(--shadow-card)] ring-1 ring-black/[0.06] backdrop-blur-xl backdrop-saturate-150"
-            : "bg-transparent"
-        }`}
+        className={`flex items-center gap-1 rounded-full py-1.5 pl-2.5 pr-1.5 transition-[background-color,box-shadow,backdrop-filter] duration-500 ${lifted
+          ? "bg-white/72 shadow-[var(--shadow-card)] ring-1 ring-black/[0.06] backdrop-blur-xl backdrop-saturate-150"
+          : "bg-transparent"
+          }`}
       >
         <a
           href="#top"
@@ -81,7 +80,7 @@ export default function Nav({ onOpenAuth }: { onOpenAuth?: (opts: { mode: 'signi
             <button
               type="button"
               onClick={() => onOpenAuth?.({ mode: 'signup' })}
-              className="block rounded-full bg-ink px-3.5 py-1.5 text-[13px] font-medium text-paper transition-transform duration-300 ease-[var(--ease-out-expo)] hover:scale-[1.04] active:scale-[0.98] cursor-pointer"
+              className="block rounded-sm bg-ink px-3.5 py-1.5 text-[13px] font-medium text-paper transition-transform duration-300 ease-[var(--ease-out-expo)] hover:scale-[1.04] active:scale-[0.98] cursor-pointer"
             >
               Get Started
             </button>

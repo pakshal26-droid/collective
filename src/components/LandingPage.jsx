@@ -21,7 +21,7 @@ export default function LandingPage({ onOpenAuth }) {
         <SourceMarquee />
         <Manifesto />
         <Features />
-        <Pricing onOpenAuth={onOpenAuth} />
+        {/* <Pricing onOpenAuth={onOpenAuth} /> */}
         <Closing onOpenAuth={onOpenAuth} />
       </main>
     </div>
