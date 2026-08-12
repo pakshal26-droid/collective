@@ -18,11 +18,13 @@ export default function LandingPage({ onOpenAuth }) {
       <main id="main">
         <Hero onOpenAuth={onOpenAuth} />
         <CanvasStage />
-        <SourceMarquee />
-        <Manifesto />
-        <Features />
-        {/* <Pricing onOpenAuth={onOpenAuth} /> */}
-        <Closing onOpenAuth={onOpenAuth} />
+        <div className="hidden sm:block">
+          <SourceMarquee />
+          <Manifesto />
+          <Features />
+          {/* <Pricing onOpenAuth={onOpenAuth} /> */}
+          <Closing onOpenAuth={onOpenAuth} />
+        </div>
       </main>
     </div>
   );

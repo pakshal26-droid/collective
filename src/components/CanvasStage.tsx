@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useEffect, useState } from "react";
 import {
   motion,
   useScroll,
@@ -14,10 +14,6 @@ import {
 import SavedCard from "./SavedCard";
 import { CARDS } from "../lib/content";
 
-/** The landscape stage is a fixed 1440×900 design space expressed in %, so the
- *  composition keeps its proportions instead of reflowing.
- *  Phones get a second, portrait composition (`mx`/`my`) rather than a squashed
- *  copy of the desktop one — only the six `core` nodes are laid out there. */
 type Node = {
   x: number;
   y: number;
@@ -45,7 +41,6 @@ const NODES: Node[] = [
 
 const isCore = (n: Node) => n.mx !== undefined;
 
-/** Edges reference NODES by index; curves are drawn in the same design space. */
 const EDGES: [number, number][] = [
   [2, 1], [2, 3], [2, 7], [7, 6], [7, 8], [7, 11],
   [6, 5], [6, 0], [8, 9], [11, 10], [3, 4],
@@ -57,9 +52,6 @@ const isCoreEdge = ([a, b]: [number, number]) => isCore(NODES[a]) && isCore(NODE
 const center = (n: Node) => ({ x: n.x + (n.w / 1440) * 100 * 0.5, y: n.y + 9 });
 const mCenter = (n: Node) => ({ x: n.mx! + 14, y: n.my! + 11 });
 
-/** Entrance is scroll-linked rather than viewport-triggered: the cards
- *  materialise exactly in step with the camera move, and scrubbing back up
- *  replays it instead of leaving a dead, already-finished section. */
 function CanvasCard({ node, index, entry }: { node: Node; index: number; entry: MotionValue<number> }) {
   const start = Math.min(0.55, node.depth * 0.28 + (index % 4) * 0.05);
   const end = start + 0.42;
@@ -76,7 +68,7 @@ function CanvasCard({ node, index, entry }: { node: Node; index: number; entry: 
         {
           "--mx": `${node.mx ?? node.x}%`,
           "--my": `${node.my ?? node.y}%`,
-          "--mw": "clamp(104px, 31vw, 150px)",
+          "--mw": "clamp(90px, 28vw, 130px)",
           "--dx": `${node.x}%`,
           "--dy": `${node.y}%`,
           "--dw": `clamp(120px, ${(node.w / 1440) * 100}vw, ${node.w}px)`,
@@ -97,8 +89,15 @@ function CanvasCard({ node, index, entry }: { node: Node; index: number; entry: 
 export default function CanvasStage() {
   const section = useRef<HTMLElement>(null);
   const reduced = useReducedMotion();
+  const [isMobile, setIsMobile] = useState(false);
 
-  // Two read-heads on the same scroll: one for the entrance, one for the camera.
+  useEffect(() => {
+    const checkMobile = () => setIsMobile(window.innerWidth < 640);
+    checkMobile();
+    window.addEventListener("resize", checkMobile);
+    return () => window.removeEventListener("resize", checkMobile);
+  }, []);
+
   const { scrollYProgress: entryRaw } = useScroll({
     target: section,
     offset: ["start end", "start 15%"],
@@ -111,13 +110,14 @@ export default function CanvasStage() {
   const entry = entryRaw;
   const edgeDraw = useTransform(entry, [0.35, 1], [0, 1]);
 
-  const rotateX = useTransform(camera, [0, 0.72], ["42deg", "3deg"]);
+  const rotateXDesktop = useTransform(camera, [0, 0.72], ["42deg", "3deg"]);
+  const rotateXMobile = useTransform(camera, [0, 0.72], ["16deg", "1deg"]);
+  const rotateX = isMobile ? rotateXMobile : rotateXDesktop;
+
   const scale = useTransform(camera, [0, 0.72, 1], [0.78, 1.04, 1.12]);
   const y = useTransform(camera, [0, 1], ["10%", "-8%"]);
-  // dissolve on exit so the pinned plane never ends on a hard cut
   const exit = useTransform(camera, [0.86, 1], [1, 0]);
 
-  // Pointer parallax, springed so it glides rather than tracking 1:1.
   const mx = useMotionValue(0);
   const my = useMotionValue(0);
   const spring = { stiffness: 90, damping: 22, mass: 0.6 };
@@ -129,7 +129,7 @@ export default function CanvasStage() {
       ref={section}
       id="canvas"
       aria-label="Your canvas"
-      className="relative h-[260vh]"
+      className="relative h-[200vh] sm:h-[260vh]"
       onPointerMove={(e) => {
         if (reduced || e.pointerType !== "mouse") return;
         mx.set(e.clientX / window.innerWidth - 0.5);
@@ -137,15 +137,14 @@ export default function CanvasStage() {
       }}
     >
       <div className="sticky top-0 h-[100svh] overflow-hidden">
-        {/* the paper the canvas is printed on */}
         <div className="grid-field absolute inset-0 [mask-image:radial-gradient(120%_85%_at_50%_45%,#000_25%,transparent_78%)]" />
 
         <div
-          className="absolute inset-0 flex items-center justify-center"
-          style={{ perspective: "1700px", perspectiveOrigin: "50% 38%" }}
+          className="absolute inset-0 flex items-center justify-center px-2 sm:px-0"
+          style={{ perspective: isMobile ? "1000px" : "1700px", perspectiveOrigin: "50% 38%" }}
         >
           <motion.div
-            className="relative aspect-[3/4] w-[94%] max-w-none sm:aspect-[1440/900] sm:w-[118%] lg:w-[94%]"
+            className="relative aspect-[3/4] w-[96%] max-w-none sm:aspect-[1440/900] sm:w-[118%] lg:w-[94%]"
             style={{
               rotateX: reduced ? "0deg" : rotateX,
               rotateY: reduced ? "0deg" : tiltY,
@@ -160,8 +159,6 @@ export default function CanvasStage() {
               className="absolute inset-0"
               style={{ rotateX: reduced ? "0deg" : tiltX, transformStyle: "preserve-3d" }}
             >
-              {/* Two edge sets: the phone composition is a different graph,
-                  not the same one squashed. Only one is ever displayed. */}
               {([true, false] as const).map((mobile) => (
                 <svg
                   key={String(mobile)}
@@ -200,9 +197,8 @@ export default function CanvasStage() {
           </motion.div>
         </div>
 
-        {/* horizon fades — the tilted plane never ends on a hard edge */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-paper to-transparent" />
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-paper via-paper/85 to-transparent" />
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-32 sm:h-40 bg-gradient-to-b from-paper to-transparent" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-44 sm:h-56 bg-gradient-to-t from-paper via-paper/85 to-transparent" />
       </div>
     </section>
   );

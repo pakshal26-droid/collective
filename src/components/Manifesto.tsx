@@ -7,8 +7,6 @@ import { MaskedLines, Reveal, fadeUp } from "./motion-primitives";
 const COPY =
   "Capture anything. Connect everything. Let your ideas compound over time into a living system that grows smarter the longer you use it.";
 
-/** Each word brightens as the paragraph passes through the middle of the screen —
- *  reading and scrolling become the same gesture. */
 function Word({ children, progress, range }: { children: string; progress: MotionValue<number>; range: [number, number] }) {
   const opacity = useTransform(progress, range, [0.18, 1]);
   const blur = useTransform(progress, range, ["blur(3px)", "blur(0px)"]);
@@ -29,22 +27,22 @@ export default function Manifesto() {
   const words = COPY.split(" ");
 
   return (
-    <section id="craft" className="relative px-6 py-32 sm:py-44">
+    <section id="craft" className="relative px-4 sm:px-6 py-20 sm:py-44 overflow-hidden">
       <div className="mx-auto max-w-3xl text-center">
         <Reveal amount={0.09}>
           <motion.p
             variants={fadeUp}
-            className="mb-7 text-micro font-medium uppercase tracking-[0.14em] text-ink-faint"
+            className="mb-5 sm:mb-7 text-micro font-medium uppercase tracking-[0.14em] text-ink-faint"
           >
             The idea
           </motion.p>
-          <h2 className="font-display text-title text-balance">
+          <h2 className="font-display text-[1.85rem] xs:text-[2.2rem] sm:text-title text-balance">
             <MaskedLines lines={["Built for the way you think."]} />
           </h2>
         </Reveal>
 
-        <div ref={ref} className="mt-10">
-          <p className="mx-auto max-w-[38ch] text-lead leading-[1.6] text-ink-soft sm:max-w-[46ch]">
+        <div ref={ref} className="mt-8 sm:mt-10">
+          <p className="mx-auto max-w-[34ch] sm:max-w-[46ch] text-[1rem] sm:text-lead leading-[1.6] text-ink-soft px-2 sm:px-0">
             {words.map((w, i) => {
               const start = i / words.length;
               const end = start + 1 / words.length;
