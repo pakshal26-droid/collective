@@ -2,6 +2,7 @@ import Intro from "./Intro";
 import Nav from "./Nav";
 import Hero from "./Hero";
 import CanvasStage from "./CanvasStage";
+import MobileShowcase from "./MobileShowcase";
 import SourceMarquee from "./SourceMarquee";
 import Manifesto from "./Manifesto";
 import Features from "./Features";
@@ -17,8 +18,9 @@ export default function LandingPage({ onOpenAuth }) {
       <Nav onOpenAuth={onOpenAuth} />
       <main id="main">
         <Hero onOpenAuth={onOpenAuth} />
-        <CanvasStage />
+        <MobileShowcase />
         <div className="hidden sm:block">
+          <CanvasStage />
           <SourceMarquee />
           <Manifesto />
           <Features />

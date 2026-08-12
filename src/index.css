@@ -15,6 +15,13 @@
   font-style: normal;
 }
 
+@font-face {
+  font-family: 'Arial Narrow';
+  src: url('/fonts/arialnarrow_bold.ttf') format('truetype');
+  font-weight: bold;
+  font-style: normal;
+}
+
 @theme {
   --color-paper: #fbfbfa;
   --color-paper-sunk: #f4f4f2;
