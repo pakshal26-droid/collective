@@ -10,6 +10,7 @@ import {
   ArrowUp,
   X,
   ImageOff,
+  StickyNote,
 } from 'lucide-react';
 
 function areCardPropsEqual(prev, next) {
@@ -164,10 +165,32 @@ const Card = memo(function Card({
     );
   };
 
+  // Basic markdown → HTML (bold, italic, inline code, links)
+  const renderMarkdown = (text) => {
+    if (!text) return '';
+    let html = text
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*(.+?)\*/g, '<em>$1</em>')
+      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+      .replace(/^[-*] (.+)$/gm, '<li>$1</li>');
+    // Wrap consecutive <li> in <ul>
+    html = html.replace(/((?:<li>.*<\/li>\n?)+)/g, '<ul>$1</ul>');
+    // Line breaks
+    html = html.replace(/\n/g, '<br/>');
+    return html;
+  };
+
   // Render card body based on platform
   const renderCardContent = () => {
     if (card.type === 'idea') {
       return renderIdeaCard();
+    }
+    if (card.type === 'note') {
+      return renderNoteCard();
     }
     switch (card.platform) {
       case 'YouTube':
@@ -179,6 +202,30 @@ const Card = memo(function Card({
       default:
         return renderDefaultCard();
     }
+  };
+
+  const renderNoteCard = () => {
+    const body = card.description || '';
+    // First line = title, rest = body preview
+    const lines = body.split('\n');
+    const noteTitle = card.title || lines[0] || 'Untitled Note';
+    const bodyPreview = lines.slice(card.title ? 0 : 1).join('\n').trim();
+
+    return (
+      <div className="card-body">
+        <span className="card-note-badge"><StickyNote size={10} /> Note</span>
+        <div className="card-title">{noteTitle}</div>
+        {bodyPreview ? (
+          <div
+            className="card-note-body"
+            dangerouslySetInnerHTML={{ __html: renderMarkdown(bodyPreview) }}
+          />
+        ) : (
+          <div className="card-note-empty">Empty note — click to edit</div>
+        )}
+        {renderTags()}
+      </div>
+    );
   };
 
   const renderIdeaCard = () => (
@@ -366,14 +413,14 @@ const Card = memo(function Card({
     <div
       ref={cardRef}
       data-card-id={card.id}
-      className={`card card-${card.platform?.toLowerCase()} ${card.type === 'idea' ? 'card-idea' : ''} ${isFaded ? 'card-faded' : ''} ${isSelected ? 'card-selected' : ''}`}
+      className={`card card-${card.platform?.toLowerCase()} ${card.type === 'idea' ? 'card-idea' : ''} ${card.type === 'note' ? 'card-note' : ''} ${isFaded ? 'card-faded' : ''} ${isSelected ? 'card-selected' : ''}`}
       style={{ left: (overridePosition ?? card.position).x, top: (overridePosition ?? card.position).y }}
       onMouseDownCapture={handleCardMouseDownCapture}
       onMouseDown={handleMouseDown}
       onMouseUp={handleCardMouseUp}
       onClick={handleCardClick}
     >
-      <div className="card-accent" style={{ background: platform.color }} />
+      <div className="card-accent" style={{ background: card.type === 'note' ? '#14b8a6' : platform.color }} />
       <button
         className="card-delete-btn"
         onClick={handleDeleteClick}

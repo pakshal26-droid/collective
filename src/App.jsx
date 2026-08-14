@@ -1,5 +1,5 @@
 import { useReducer, useCallback, useState, useEffect, useRef, useMemo } from 'react';
-import { Layers, LogOut } from 'lucide-react';
+import { Layers, LogOut, StickyNote } from 'lucide-react';
 import Canvas from './components/Canvas';
 import SearchBar from './components/SearchBar';
 import LinkDropZone from './components/LinkDropZone';
@@ -221,6 +221,11 @@ export default function App() {
 
   const handleCardClick = useCallback((card) => {
     setActiveCardId(card.id);
+    // Notes open in edit mode — no summary fetch needed
+    if (card.type === 'note') {
+      setSummaryState({ status: 'idle', data: null });
+      return;
+    }
     if (card.summary && typeof card.summary === 'object' && Array.isArray(card.summary.keyPoints)) {
       setSummaryState({ status: 'success', data: card.summary });
       return;
@@ -241,6 +246,91 @@ export default function App() {
   const handleSignOut = useCallback(async () => {
     await supabase.auth.signOut();
   }, []);
+
+  // ============ NOTE HANDLERS ============
+  const handleNoteCreate = useCallback(() => {
+    const noteId = Date.now().toString() + Math.random().toString(36).substr(2, 9);
+    const note = {
+      id: noteId,
+      type: 'note',
+      title: 'Untitled Note',
+      description: '',
+      tags: [],
+      summary: '',
+      isTagging: false,
+      source: 'manual',
+      platform: null,
+      image: null,
+      url: null,
+      collection_id: activeCollectionId,
+      position: {
+        x: 100 + Math.random() * 400,
+        y: 100 + Math.random() * 400,
+      },
+      createdAt: Date.now(),
+      userId: session?.user?.id,
+    };
+    dispatch({ type: 'ADD', card: note });
+    // Save to server
+    fetch(`${API_BASE}/api/cards`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${session.access_token}`,
+      },
+      body: JSON.stringify(note),
+    }).catch(() => {});
+    // Open drawer in edit mode
+    setActiveCardId(noteId);
+    setSummaryState({ status: 'idle', data: null });
+  }, [session, activeCollectionId]);
+
+  const handleNoteUpdate = useCallback((id, updates) => {
+    dispatch({ type: 'UPDATE', id, updates });
+    // Sync to server
+    fetch(`${API_BASE}/api/cards/${id}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${session.access_token}`,
+      },
+      body: JSON.stringify({ ...updates, userId: session?.user?.id }),
+    }).catch(() => {});
+    // Auto-tag the note content in background
+    const noteText = updates.description || '';
+    if (noteText.trim().length > 10) {
+      dispatch({ type: 'UPDATE', id, updates: { isTagging: true } });
+      fetch(`${API_BASE}/api/tag`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({
+          title: updates.title || '',
+          description: noteText,
+          url: '',
+        }),
+      })
+        .then(r => r.json())
+        .then(tagData => {
+          const newTags = tagData.tags || [];
+          dispatch({ type: 'UPDATE', id, updates: { tags: newTags, isTagging: false } });
+          // Sync tags to server
+          fetch(`${API_BASE}/api/cards/${id}`, {
+            method: 'PATCH',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${session.access_token}`,
+            },
+            body: JSON.stringify({ tags: newTags, userId: session?.user?.id }),
+          }).catch(() => {});
+        })
+        .catch(() => {
+          dispatch({ type: 'UPDATE', id, updates: { isTagging: false } });
+        });
+    }
+  }, [session]);
 
   // Collection filtering
   const collectionCards = useMemo(() => {
@@ -357,6 +447,15 @@ export default function App() {
               totalCount={cards.length}
             />
 
+            <button
+              type="button"
+              className="sidebar-new-note-btn"
+              onClick={handleNoteCreate}
+            >
+              <StickyNote size={16} />
+              New Note
+            </button>
+
             <LinkDropZone onCardAdd={handleCardAdd} onCardUpdate={handleCardUpdate} authToken={session?.access_token} />
           </aside>
 
@@ -380,6 +479,7 @@ export default function App() {
             summaryState={summaryState}
             onClose={handleDrawerClose}
             onRetry={handleSummaryRetry}
+            onNoteUpdate={handleNoteUpdate}
           />
         </>
       ) : (

@@ -579,8 +579,8 @@ app.post('/api/tag', requireAuth, async (req, res) => {
 
 app.post('/api/summarise', requireAuth, async (req, res) => {
   const { url, cardId } = req.body || {};
-  if (!url || !cardId) {
-    return res.status(400).json({ error: 'url and cardId are required' });
+  if (!cardId) {
+    return res.status(400).json({ error: 'cardId is required' });
   }
 
   try {
@@ -593,6 +593,27 @@ app.post('/api/summarise', requireAuth, async (req, res) => {
     const cached = card.summary;
     if (cached && typeof cached === 'object' && Array.isArray(cached.keyPoints) && Array.isArray(cached.deepTags)) {
       return res.json(cached);
+    }
+
+    // Handle note cards — use text directly (skip Jina)
+    if (card.type === 'note') {
+      const noteText = card.description || card.title || '';
+      const wordCount = noteText.split(/\s+/).filter(Boolean).length;
+
+      if (wordCount < 200) {
+        // Short note — no deep summary needed
+        return res.json({ summary: noteText, keyPoints: [], deepTags: [], readTime: 1 });
+      }
+
+      // Long note — generate deep summary from text directly
+      const summary = await generateDeepSummary(noteText);
+      await supabase.from('cards').update({ summary }).eq('id', cardId);
+      return res.json(summary);
+    }
+
+    // Standard link cards — fetch via Jina + summarise
+    if (!url) {
+      return res.status(400).json({ error: 'url is required for link cards' });
     }
 
     const markdown = await fetchJinaMarkdown(url);

@@ -535,6 +535,128 @@
   margin-top: 4px;
 }
 
+/* ============ Note card ============ */
+.card-note {
+  border: 2px solid #14b8a6;
+  background: #f0fdfa;
+}
+
+.card-note-badge {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #0d9488;
+  background: rgba(20, 184, 166, 0.12);
+  padding: 3px 8px;
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+.card-note-body {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-bottom: 8px;
+  word-break: break-word;
+}
+
+.card-note-body strong { font-weight: 600; color: var(--text); }
+.card-note-body em { font-style: italic; }
+.card-note-body ul,
+.card-note-body ol { margin: 4px 0 4px 16px; }
+.card-note-body li + li { margin-top: 2px; }
+.card-note-body a { color: #0d9488; text-decoration: underline; }
+.card-note-body code {
+  font-family: 'SF Mono', 'Fira Code', monospace;
+  font-size: 11px;
+  background: rgba(20, 184, 166, 0.08);
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
+.card-note-empty {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+/* ============ Sidebar new-note button ============ */
+.sidebar-new-note-btn {
+  margin: 0 20px 12px;
+  padding: 10px 16px;
+  border: 1.5px dashed #14b8a6;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: #0d9488;
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.sidebar-new-note-btn:hover {
+  background: rgba(20, 184, 166, 0.06);
+  border-color: #0d9488;
+}
+
+/* ============ Note editor in drawer ============ */
+.note-editor {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.note-editor-textarea {
+  width: 100%;
+  min-height: 240px;
+  flex: 1;
+  padding: 16px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: var(--font);
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--text);
+  background: var(--bg);
+  resize: vertical;
+  outline: none;
+  transition: border-color 0.2s;
+  box-sizing: border-box;
+}
+
+.note-editor-textarea:focus {
+  border-color: #14b8a6;
+}
+
+.note-editor-textarea::placeholder {
+  color: var(--text-muted);
+}
+
+.note-editor-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 8px;
+  padding: 0 4px;
+}
+
+.note-editor-divider {
+  height: 1px;
+  background: var(--border-light);
+  margin: 16px 0;
+}
+
 /* Delete button */
 .card-delete-btn {
   position: absolute;
