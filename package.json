@@ -15,6 +15,7 @@
   "dependencies": {
     "@google/genai": "^1.47.0",
     "@supabase/supabase-js": "^2.101.1",
+    "@xyflow/react": "^13.1.0",
     "cors": "^2.8.6",
     "d3-force": "^3.0.0",
     "dotenv": "^17.3.1",
@@ -24,8 +25,7 @@
     "motion": "^12.43.0",
     "open-graph-scraper": "^6.11.0",
     "react": "^19.2.4",
-    "react-dom": "^19.2.4",
-    "react-draggable": "^4.5.0"
+    "react-dom": "^19.2.4"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.4",

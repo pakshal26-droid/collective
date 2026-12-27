@@ -1,275 +1,291 @@
 import { useRef, useCallback, useEffect, useState, useMemo } from 'react';
-import Card from './Card';
+import {
+  ReactFlow,
+  ReactFlowProvider,
+  NodeToolbar,
+  BaseEdge,
+  Position,
+  SelectionMode,
+  getViewportForBounds,
+  useNodesInitialized,
+  useNodesState,
+  useReactFlow,
+  useViewport,
+} from '@xyflow/react';
+import '@xyflow/react/dist/base.css';
 import { ZoomIn, ZoomOut, Maximize2, Layout, LassoSelect, GitFork } from 'lucide-react';
-import { forceSimulation, forceLink, forceManyBody, forceCenter, forceCollide } from 'd3-force';
+import Card from './Card';
+import GraphNode from './GraphNode';
+import { createGraphLayout, freeNeighbourhood, getVisibleLinks } from '../utils/graphLayout';
 
-function normalizeRect(rect) {
-  const x = Math.min(rect.x1, rect.x2);
-  const y = Math.min(rect.y1, rect.y2);
-  const width = Math.abs(rect.x2 - rect.x1);
-  const height = Math.abs(rect.y2 - rect.y1);
-  return { x, y, width, height };
+const MIN_ZOOM = 0.08;
+const MAX_ZOOM = 2;
+const GLIDE_MS = 600; // keep in sync with .canvas-gliding in index.css
+const CENTER_ORIGIN = [0.5, 0.5];
+const TOP_LEFT_ORIGIN = [0, 0];
+const DEFAULT_POSITION = { x: 200, y: 200 };
+const NO_IDEAS = { open: false, loading: false, ideas: [], error: '' };
+
+const motionMs = (ms) =>
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : ms;
+
+function SoftEdge({ id, sourceX, sourceY, targetX, targetY, style }) {
+  // Bow the line slightly, perpendicular to its direction
+  const cx = (sourceX + targetX) / 2 - (targetY - sourceY) * 0.08;
+  const cy = (sourceY + targetY) / 2 + (targetX - sourceX) * 0.08;
+  return (
+    <BaseEdge
+      id={id}
+      path={`M ${sourceX} ${sourceY} Q ${cx} ${cy} ${targetX} ${targetY}`}
+      style={style}
+    />
+  );
 }
 
-function intersects(a, b) {
-  return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+const nodeTypes = { card: Card, graph: GraphNode };
+const edgeTypes = { soft: SoftEdge };
+
+function matchesQuery(card, q) {
+  const summary = typeof card.summary === 'string' ? card.summary : card.summary?.summary;
+  return [card.title, card.description, summary, card.platform, ...(card.tags || [])]
+    .some(text => text?.toLowerCase?.().includes(q));
 }
 
-export default function Canvas({ cards, searchQuery, onPositionChange, onTagUpdate, onDelete, onCardClick, onCreateIdeaCard, graphMode, connections, onToggleGraph, authToken, activeCollectionId }) {
-  const panRef = useRef({ x: 0, y: 0 });
-  const zoomRef = useRef(1);
-  const isPanningRef = useRef(false);
-  const isLassoingRef = useRef(false);
-  const panStartRef = useRef({ x: 0, y: 0 });
-  const panOffsetRef = useRef({ x: 0, y: 0 });
+function CanvasControls({ graphMode, onToggleGraph, lassoMode, onToggleLasso }) {
+  const { zoomIn, zoomOut, fitView } = useReactFlow();
+  const { zoom } = useViewport();
+
+  return (
+    <div className="zoom-controls">
+      <button className={`zoom-btn ${graphMode ? 'graph-active' : ''}`} onClick={onToggleGraph} title="Knowledge graph">
+        <GitFork size={14} />
+      </button>
+      <button className={`zoom-btn ${lassoMode ? 'mode-active' : ''}`} onClick={onToggleLasso} title="Select cards (or hold Shift and drag)">
+        <LassoSelect size={14} />
+      </button>
+      <button className="zoom-btn" onClick={() => zoomOut({ duration: motionMs(200) })} title="Zoom out">
+        <ZoomOut size={16} />
+      </button>
+      <span className="zoom-level">{Math.round(zoom * 100)}%</span>
+      <button className="zoom-btn" onClick={() => zoomIn({ duration: motionMs(200) })} title="Zoom in">
+        <ZoomIn size={16} />
+      </button>
+      <button
+        className="zoom-btn"
+        onClick={() => fitView({ duration: motionMs(450), padding: '6%', maxZoom: 1 })}
+        title="Fit everything on screen"
+      >
+        <Maximize2 size={14} />
+      </button>
+    </div>
+  );
+}
+
+function CanvasInner({ cards, searchQuery, onPositionChange, onTagUpdate, onDelete, onCardClick, onCreateIdeaCard, graphMode, connections, onToggleGraph, authToken, activeCollectionId }) {
+  const { fitView, getViewport, setViewport, setNodes: patchNodes } = useReactFlow();
+  const nodesInitialized = useNodesInitialized();
   const containerRef = useRef(null);
-  const innerRef = useRef(null);
-  const cardsRef = useRef(cards);
-  const connectionsRef = useRef(connections);
-  const simulationRef = useRef(null);
-  const hasZoomedRef = useRef(false);
-  const [graphPositions, setGraphPositions] = useState({});
-  const [zoomDisplay, setZoomDisplay] = useState(100);
-  const [mode, setMode] = useState('normal');
-  const [selectedCardIds, setSelectedCardIds] = useState([]);
-  const [lassoRect, setLassoRect] = useState(null);
-  const [lassoActionPos, setLassoActionPos] = useState(null);
-  const [ideaPicker, setIdeaPicker] = useState({ open: false, loading: false, ideas: [], error: '' });
+  const layoutRef = useRef(null);
+  const canvasViewportRef = useRef(null);
+  const wasGraphRef = useRef(false);
+  const hasFittedRef = useRef(false);
+  const draggingRef = useRef(false);
+  const [nodes, setNodes, onNodesChange] = useNodesState([]);
+  const [gliding, setGliding] = useState(false);
+  const [hoveredId, setHoveredId] = useState(null);
+  const [lassoMode, setLassoMode] = useState(false);
+  const [ideaPicker, setIdeaPicker] = useState(NO_IDEAS);
 
-  // Keep refs in sync so the graph effect can read latest values without
-  // them being part of its dependency array
-  useEffect(() => { cardsRef.current = cards; }, [cards]);
-  useEffect(() => { connectionsRef.current = connections; }, [connections]);
-
-  const applyTransform = useCallback(() => {
-    if (innerRef.current) {
-      const { x, y } = panRef.current;
-      const z = zoomRef.current;
-      innerRef.current.style.transform = `translate(${x}px, ${y}px) scale(${z})`;
-    }
-  }, []);
-
-  const toCanvasCoords = useCallback((clientX, clientY) => {
-    const container = containerRef.current;
-    if (!container) return { x: 0, y: 0 };
-    const rect = container.getBoundingClientRect();
-    return {
-      x: (clientX - rect.left - panRef.current.x) / zoomRef.current,
-      y: (clientY - rect.top - panRef.current.y) / zoomRef.current,
-    };
-  }, []);
-
-  const getCardBox = useCallback((card) => {
-    const el = innerRef.current?.querySelector(`[data-card-id="${card.id}"]`);
-    if (el) {
-      return { x: el.offsetLeft, y: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight };
-    }
-    return { x: card.position.x, y: card.position.y, width: 340, height: 180 };
-  }, []);
-
-  const clearLassoSelection = useCallback(() => {
-    setSelectedCardIds([]);
-    setLassoActionPos(null);
-  }, []);
-
-  const fadedMap = useMemo(() => {
-    if (!searchQuery) return {};
-    const q = searchQuery.toLowerCase();
-    const map = {};
-    cards.forEach(c => {
-      const matches =
-        c.title?.toLowerCase().includes(q) ||
-        c.description?.toLowerCase().includes(q) ||
-        (typeof c.summary === 'string'
-          ? c.summary.toLowerCase().includes(q)
-          : c.summary?.summary?.toLowerCase?.().includes(q) === true) ||
-        c.platform?.toLowerCase().includes(q) ||
-        c.tags?.some(t => t.toLowerCase().includes(q));
-      if (!matches) map[c.id] = true;
-    });
-    return map;
+  const fadedIds = useMemo(() => {
+    const q = searchQuery?.toLowerCase();
+    return new Set(q ? cards.filter(c => !matchesQuery(c, q)).map(c => c.id) : []);
   }, [cards, searchQuery]);
 
-  // --- Graph layout effect (d3-force) ---
-  // Runs a LIVE simulation with animated ticks instead of a synchronous snap.
-  // Positions are stored in LOCAL state only — never written to Supabase.
+  // Changes only when cards are added or removed, not when they are edited
+  const idsKey = cards.map(c => c.id).join('|');
+  const links = useMemo(
+    () => getVisibleLinks(connections, new Set(idsKey.split('|'))),
+    [connections, idsKey],
+  );
+
+  // --- Graph layout: settle off-screen, then glide there. Never saved. ---
   useEffect(() => {
-    if (!graphMode) {
-      // Stop any running simulation
-      if (simulationRef.current) {
-        simulationRef.current.stop();
-        simulationRef.current = null;
-      }
-      hasZoomedRef.current = false;
-      setGraphPositions({});
-      return;
+    if (!graphMode || !idsKey) {
+      layoutRef.current = null;
+      return undefined;
     }
+    const seeds = new Map();
+    const previous = layoutRef.current?.nodesById;
+    cards.forEach(c => {
+      const known = previous?.get(c.id);
+      if (known) seeds.set(c.id, { x: known.x, y: known.y });
+    });
+    const layout = createGraphLayout(cards.map(c => c.id), links, seeds);
+    layoutRef.current = layout;
 
-    const currentCards = cardsRef.current;
-    const currentConnections = connectionsRef.current;
-
-    if (currentCards.length === 0) return;
-
-    const nodes = currentCards.map(c => ({
-      id: c.id,
-      x: c.position?.x ?? 200,
-      y: c.position?.y ?? 200,
-    }));
-
-    const nodeIds = new Set(nodes.map(n => n.id));
-
-    const edges = (currentConnections || [])
-      .filter(conn =>
-        nodeIds.has(conn.source_card_id) &&
-        nodeIds.has(conn.target_card_id)
-      )
-      .map(conn => ({
-        source: conn.source_card_id,
-        target: conn.target_card_id,
-        similarity: conn.similarity ?? 0.5,
+    // Only runs while a node is being dragged, and until the web settles again
+    layout.simulation.on('tick', () => {
+      // Skip moves under half a screen pixel: nobody can see them, and in a big
+      // web they are most of the work
+      const minMove = 0.5 / getViewport().zoom;
+      patchNodes(current => current.map(n => {
+        const point = layout.nodesById.get(n.id);
+        if (!point || n.dragging) return n;
+        if (Math.abs(point.x - n.position.x) < minMove && Math.abs(point.y - n.position.y) < minMove) return n;
+        return { ...n, position: { x: point.x, y: point.y } };
       }));
-
-    const simulation = forceSimulation(nodes)
-      .force('link', forceLink(edges)
-        .id(d => d.id)
-        .strength(d => d.similarity * 0.3)
-        .distance(800)
-      )
-      .force('charge', forceManyBody().strength(-1200))
-      .force('center', forceCenter(0, 0))
-      .force('collision', forceCollide(180));
-
-    simulationRef.current = simulation;
-
-    simulation.on('tick', () => {
-      const newPositions = {};
-      nodes.forEach(node => {
-        newPositions[node.id] = { x: node.x, y: node.y };
-      });
-      setGraphPositions({ ...newPositions });
-
-      // Auto zoom-to-fit once on first meaningful tick
-      if (!hasZoomedRef.current && Object.keys(newPositions).length > 0) {
-        hasZoomedRef.current = true;
-        const xs = nodes.map(n => n.x);
-        const ys = nodes.map(n => n.y);
-        const centerX = (Math.min(...xs) + Math.max(...xs)) / 2;
-        const centerY = (Math.min(...ys) + Math.max(...ys)) / 2;
-        const container = containerRef.current;
-        if (container) {
-          const rect = container.getBoundingClientRect();
-          panRef.current = {
-            x: rect.width / 2 - centerX * zoomRef.current,
-            y: rect.height / 2 - centerY * zoomRef.current,
-          };
-          applyTransform();
-        }
-      }
     });
-
-    simulation.on('end', () => {
-      simulation.stop();
-    });
-
-    // Cleanup: stop simulation when effect re-runs or component unmounts
-    return () => {
-      simulation.stop();
-      simulationRef.current = null;
-    };
+    return () => layout.simulation.stop();
+    // `cards` is covered by idsKey: edits must not restart the layout
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [graphMode]);
+  }, [graphMode, idsKey, links, patchNodes, getViewport]);
 
-  const handleMouseDown = useCallback((e) => {
-    if (e.target.closest('.card')) return;
-    if (e.target.closest('.lasso-action-pill, .idea-picker')) return;
-
-    if (selectedCardIds.length > 0) clearLassoSelection();
-
-    if (mode === 'lasso') {
-      const point = toCanvasCoords(e.clientX, e.clientY);
-      isLassoingRef.current = true;
-      setLassoRect({ x1: point.x, y1: point.y, x2: point.x, y2: point.y });
-      return;
-    }
-
-    if (mode !== 'normal') return;
-    isPanningRef.current = true;
-    panStartRef.current = { x: e.clientX, y: e.clientY };
-    panOffsetRef.current = { ...panRef.current };
-  }, [mode, selectedCardIds.length, clearLassoSelection, toCanvasCoords]);
-
-  const handleMouseMove = useCallback((e) => {
-    if (isLassoingRef.current) {
-      const point = toCanvasCoords(e.clientX, e.clientY);
-      setLassoRect(prev => (prev ? { ...prev, x2: point.x, y2: point.y } : prev));
-      return;
-    }
-    if (!isPanningRef.current) return;
-    panRef.current = {
-      x: panOffsetRef.current.x + (e.clientX - panStartRef.current.x),
-      y: panOffsetRef.current.y + (e.clientY - panStartRef.current.y),
-    };
-    applyTransform();
-  }, [applyTransform, toCanvasCoords]);
-
-  const handleMouseUp = useCallback(() => {
-    if (isLassoingRef.current && lassoRect) {
-      isLassoingRef.current = false;
-      const normalized = normalizeRect(lassoRect);
-      const selected = cards.filter(card => intersects(normalized, getCardBox(card))).map(card => card.id);
-      setSelectedCardIds(selected);
-      if (selected.length > 0) {
-        setLassoActionPos({ x: normalized.x + normalized.width / 2, y: Math.max(normalized.y - 12, 20) });
-      } else {
-        setLassoActionPos(null);
-      }
-    }
-    setLassoRect(null);
-    isPanningRef.current = false;
-  }, [cards, getCardBox, lassoRect]);
-
-  const handleWheel = useCallback((e) => {
-    e.preventDefault();
-    const sensitivity = 0.0015;
-    const delta = -e.deltaY * sensitivity;
-    zoomRef.current = Math.min(2, Math.max(0.25, zoomRef.current + delta));
-    applyTransform();
-    setZoomDisplay(Math.round(zoomRef.current * 100));
-  }, [applyTransform]);
-
+  // --- Keep React Flow's nodes in step with the cards ---
   useEffect(() => {
-    const container = containerRef.current;
-    if (container) {
-      container.addEventListener('wheel', handleWheel, { passive: false });
-      return () => container.removeEventListener('wheel', handleWheel);
+    const layout = graphMode ? layoutRef.current : null;
+    setNodes(current => {
+      const existing = new Map(current.map(n => [n.id, n]));
+      return cards.map(card => {
+        const prev = existing.get(card.id);
+        const point = layout?.nodesById.get(card.id);
+        let position = card.position || DEFAULT_POSITION;
+        if (point) position = { x: point.x, y: point.y };
+        if (prev?.dragging) position = prev.position;
+        const sameData = prev && prev.data.card === card
+          && prev.data.onTagUpdate === onTagUpdate && prev.data.onDelete === onDelete;
+        return {
+          ...prev,
+          id: card.id,
+          type: graphMode ? 'graph' : 'card',
+          origin: graphMode ? CENTER_ORIGIN : TOP_LEFT_ORIGIN,
+          position,
+          data: sameData ? prev.data : { card, onTagUpdate, onDelete },
+        };
+      });
+    });
+  }, [cards, graphMode, links, onTagUpdate, onDelete, setNodes]);
+
+  // --- Glide between canvas and graph ---
+  useEffect(() => {
+    if (wasGraphRef.current === graphMode) return undefined;
+    wasGraphRef.current = graphMode;
+    const duration = motionMs(GLIDE_MS);
+
+    if (graphMode) {
+      canvasViewportRef.current = getViewport();
+      const points = [...(layoutRef.current?.nodesById.values() || [])];
+      const rect = containerRef.current?.getBoundingClientRect();
+      if (points.length > 0 && rect) {
+        const xs = points.map(p => p.x);
+        const ys = points.map(p => p.y);
+        const x = Math.min(...xs) - 110;
+        const y = Math.min(...ys) - 40;
+        const bounds = { x, y, width: Math.max(...xs) + 110 - x, height: Math.max(...ys) + 40 - y };
+        setViewport(getViewportForBounds(bounds, rect.width, rect.height, MIN_ZOOM, 1.1, '6%'), { duration });
+      }
+    } else if (canvasViewportRef.current) {
+      setViewport(canvasViewportRef.current, { duration });
     }
-    return undefined;
-  }, [handleWheel]);
 
-  const zoomIn = () => {
-    zoomRef.current = Math.min(2, zoomRef.current + 0.15);
-    applyTransform();
-    setZoomDisplay(Math.round(zoomRef.current * 100));
-  };
-  const zoomOut = () => {
-    zoomRef.current = Math.max(0.25, zoomRef.current - 0.15);
-    applyTransform();
-    setZoomDisplay(Math.round(zoomRef.current * 100));
-  };
-  const resetView = () => {
-    zoomRef.current = 1;
-    panRef.current = { x: 0, y: 0 };
-    applyTransform();
-    setZoomDisplay(100);
-  };
+    setHoveredId(null);
+    setGliding(true);
+    const timer = setTimeout(() => setGliding(false), duration + 50);
+    return () => clearTimeout(timer);
+  }, [graphMode, getViewport, setViewport]);
 
-  const handleModeToggle = (nextMode) => {
-    setMode(prev => (prev === nextMode ? 'normal' : nextMode));
-  };
+  // Bring saved cards into view once, on first load
+  useEffect(() => {
+    if (!nodesInitialized || hasFittedRef.current || graphMode || nodes.length === 0) return;
+    hasFittedRef.current = true;
+    fitView({ padding: '6%', maxZoom: 1 });
+  }, [nodesInitialized, nodes.length, graphMode, fitView]);
 
-  const handleCardActionClick = useCallback((card) => {
-    if (mode === 'normal') onCardClick?.(card);
-  }, [mode, onCardClick]);
+  // --- Hover highlight + search fade ---
+  const litIds = useMemo(() => {
+    if (!graphMode || !hoveredId) return null;
+    const lit = new Set([hoveredId]);
+    links.forEach(l => {
+      if (l.source === hoveredId) lit.add(l.target);
+      if (l.target === hoveredId) lit.add(l.source);
+    });
+    return lit;
+  }, [graphMode, hoveredId, links]);
+
+  const displayNodes = useMemo(() => {
+    if (!litIds && fadedIds.size === 0) return nodes;
+    return nodes.map(n => {
+      if (fadedIds.has(n.id)) return { ...n, className: 'node-faded' };
+      if (litIds && !litIds.has(n.id)) return { ...n, className: 'node-dimmed' };
+      return n;
+    });
+  }, [nodes, litIds, fadedIds]);
+
+  const edges = useMemo(() => {
+    if (!graphMode) return [];
+    return links
+      .filter(l => !fadedIds.has(l.source) && !fadedIds.has(l.target))
+      .map(l => {
+        const lit = hoveredId && (l.source === hoveredId || l.target === hoveredId);
+        return {
+          id: l.id,
+          source: l.source,
+          target: l.target,
+          type: 'soft',
+          className: hoveredId ? (lit ? 'edge-lit' : 'edge-dimmed') : '',
+          style: { strokeWidth: 0.8 + l.similarity },
+        };
+      });
+  }, [graphMode, links, fadedIds, hoveredId]);
+
+  // --- Dragging ---
+  const handleDragStart = useCallback((_event, _node, dragged) => {
+    draggingRef.current = true;
+    const layout = layoutRef.current;
+    if (!layout) return;
+    freeNeighbourhood(layout.nodesById, links, dragged.map(n => n.id));
+    dragged.forEach(n => {
+      const point = layout.nodesById.get(n.id);
+      if (point) { point.fx = n.position.x; point.fy = n.position.y; }
+    });
+    layout.simulation.alphaTarget(0.25).restart();
+  }, [links]);
+
+  const handleDrag = useCallback((_event, _node, dragged) => {
+    const layout = layoutRef.current;
+    if (!layout) return;
+    dragged.forEach(n => {
+      const point = layout.nodesById.get(n.id);
+      if (point) { point.fx = n.position.x; point.fy = n.position.y; }
+    });
+  }, []);
+
+  const handleDragStop = useCallback((_event, _node, dragged) => {
+    draggingRef.current = false;
+    const layout = layoutRef.current;
+    if (layout) {
+      dragged.forEach(n => {
+        const point = layout.nodesById.get(n.id);
+        if (point) { point.fx = null; point.fy = null; }
+      });
+      layout.simulation.alphaTarget(0);
+      return;
+    }
+    dragged.forEach(n => onPositionChange(n.id, n.position));
+  }, [onPositionChange]);
+
+  const handleSelectionDragStart = useCallback((e, dragged) => handleDragStart(e, null, dragged), [handleDragStart]);
+  const handleSelectionDrag = useCallback((e, dragged) => handleDrag(e, null, dragged), [handleDrag]);
+  const handleSelectionDragStop = useCallback((e, dragged) => handleDragStop(e, null, dragged), [handleDragStop]);
+
+  const handleNodeClick = useCallback((e, node) => {
+    if (lassoMode || e.shiftKey || e.metaKey || e.ctrlKey) return;
+    if (e.target.closest('a, button, input, .card-tag')) return;
+    onCardClick?.(node.data.card);
+  }, [lassoMode, onCardClick]);
+
+  // --- Selection → AI ideas ---
+  const selectedCardIds = useMemo(() => nodes.filter(n => n.selected).map(n => n.id), [nodes]);
+  const showCombine = selectedCardIds.length > (lassoMode ? 0 : 1);
 
   const handleCombineWithAI = async () => {
     if (selectedCardIds.length === 0) return;
@@ -295,8 +311,10 @@ export default function Canvas({ cards, searchQuery, onPositionChange, onTagUpda
   const handlePickIdea = async (idea) => {
     const sourceCards = cards.filter(card => selectedCardIds.includes(card.id));
     if (sourceCards.length === 0) return;
-    const avgX = Math.round(sourceCards.reduce((acc, c) => acc + c.position.x, 0) / sourceCards.length);
-    const avgY = Math.round(sourceCards.reduce((acc, c) => acc + c.position.y, 0) / sourceCards.length);
+    const average = (axis) => Math.round(
+      sourceCards.reduce((sum, c) => sum + (c.position || DEFAULT_POSITION)[axis], 0) / sourceCards.length,
+    );
+    const position = { x: average('x') + 200, y: average('y') };
     const pooledTags = [...new Set(sourceCards.flatMap(c => (Array.isArray(c.summary?.deepTags) ? c.summary.deepTags : [])))].slice(0, 10);
 
     await onCreateIdeaCard?.({
@@ -307,158 +325,78 @@ export default function Canvas({ cards, searchQuery, onPositionChange, onTagUpda
       outline: idea.outline,
       source: 'ai-generated',
       tags: pooledTags,
-      position: { x: avgX + 200, y: avgY },
-      x: avgX + 200,
-      y: avgY,
+      position,
+      ...position,
     });
-    setIdeaPicker({ open: false, loading: false, ideas: [], error: '' });
-    clearLassoSelection();
+    setIdeaPicker(NO_IDEAS);
+    setNodes(current => current.map(n => (n.selected ? { ...n, selected: false } : n)));
   };
 
   return (
     <div
       ref={containerRef}
-      className="canvas-container"
-      onMouseDown={handleMouseDown}
-      onMouseMove={handleMouseMove}
-      onMouseUp={handleMouseUp}
-      onMouseLeave={handleMouseUp}
+      className={`canvas-container ${gliding ? 'canvas-gliding' : ''} ${lassoMode ? 'canvas-lasso' : ''}`}
     >
-      <div ref={innerRef} className="canvas-inner">
-        {/* SVG connection lines — above background, below cards */}
-        {graphMode && Object.keys(graphPositions).length > 0 && connections?.length > 0 && (
-          <svg
-            width="8000"
-            height="8000"
-            style={{
-              position: 'absolute',
-              top: -4000,
-              left: -4000,
-              pointerEvents: 'none',
-              zIndex: 0,
-            }}
-          >
-            {connections.map(conn => {
-              const source = graphPositions[conn.source_card_id];
-              const target = graphPositions[conn.target_card_id];
-              if (!source || !target) return null;
-              // Skip if either card is faded by search
-              if (fadedMap[conn.source_card_id] || fadedMap[conn.target_card_id]) return null;
-              const x1 = source.x + 100 + 4000;
-              const y1 = source.y + 80 + 4000;
-              const x2 = target.x + 100 + 4000;
-              const y2 = target.y + 80 + 4000;
-              const cpx = (x1 + x2) / 2;
-              const cpy = (y1 + y2) / 2 - 60;
-              const opacity = conn.similarity ?? 0.5;
-              return (
-                <path
-                  key={`${conn.source_card_id}-${conn.target_card_id}`}
-                  d={`M ${x1} ${y1} Q ${cpx} ${cpy} ${x2} ${y2}`}
-                  stroke="#3c3c3cff"
-                  strokeWidth="1.5"
-                  strokeDasharray="5 4"
-                  opacity={opacity}
-                  fill="none"
-                />
-              );
-            })}
-          </svg>
-        )}
-
-        {cards.length === 0 && (
-          <div className="canvas-empty">
-            <Layout className="canvas-empty-icon" />
-            <div className="canvas-empty-text">
-              {activeCollectionId ? 'This collection is empty' : 'Your canvas is empty'}
-            </div>
-            <div className="canvas-empty-hint">
-              {activeCollectionId ? 'Save a link while viewing this collection to add cards here' : 'Paste a link in the sidebar to get started'}
-            </div>
-          </div>
-        )}
-
-        {cards.map(card => {
-          const isIdeaCard = card.type === 'idea';
-
-          // In graph mode, visually override position from local graphPositions state.
-          // Idea cards that have been manually dragged won't have a graphPositions entry
-          // (cleared on drag-end below), so they fall back to card.position.
-          const displayPosition = graphMode && graphPositions[card.id]
-            ? graphPositions[card.id]
-            : card.position;
-
-          // In graph mode, idea/note cards stay draggable; all other cards are locked.
-          const isDragDisabled = mode !== 'normal' || (graphMode && !isIdeaCard);
-
-          // When an idea card is dragged in graph mode, clear its graphPositions entry
-          // so it sticks at the dropped position rather than snapping back to the d3 layout.
-          const handlePositionChange = (graphMode && isIdeaCard)
-            ? (id, pos) => {
-              onPositionChange(id, pos);
-              setGraphPositions(prev => {
-                const next = { ...prev };
-                delete next[id];
-                return next;
-              });
-            }
-            : onPositionChange;
-
-          return (
-            <Card
-              key={card.id}
-              card={card}
-              overridePosition={displayPosition}
-              onPositionChange={handlePositionChange}
-              onTagUpdate={onTagUpdate}
-              onDelete={onDelete}
-              onCardClick={handleCardActionClick}
-              isFaded={!!fadedMap[card.id]}
-              isSelected={selectedCardIds.includes(card.id)}
-              dragDisabled={isDragDisabled}
-              interactionMode={mode}
-              canvasZoom={zoomRef}
-            />
-          );
-        })}
-
-        {lassoRect && (() => {
-          const normalized = normalizeRect(lassoRect);
-          return <div className="lasso-rect" style={{ left: normalized.x, top: normalized.y, width: normalized.width, height: normalized.height }} />;
-        })()}
-
-        {lassoActionPos && selectedCardIds.length > 0 && (
-          <div className="lasso-action-pill" style={{ left: lassoActionPos.x, top: lassoActionPos.y }}>
+      <ReactFlow
+        nodes={displayNodes}
+        edges={edges}
+        nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
+        onNodesChange={onNodesChange}
+        onNodeDragStart={handleDragStart}
+        onNodeDrag={handleDrag}
+        onNodeDragStop={handleDragStop}
+        onSelectionDragStart={handleSelectionDragStart}
+        onSelectionDrag={handleSelectionDrag}
+        onSelectionDragStop={handleSelectionDragStop}
+        onNodeClick={handleNodeClick}
+        onNodeMouseEnter={(_e, node) => { if (graphMode && !draggingRef.current) setHoveredId(node.id); }}
+        onNodeMouseLeave={() => { if (!draggingRef.current) setHoveredId(null); }}
+        minZoom={MIN_ZOOM}
+        maxZoom={MAX_ZOOM}
+        panOnScroll
+        panOnDrag={lassoMode ? [1, 2] : true}
+        selectionOnDrag={lassoMode}
+        selectionMode={SelectionMode.Partial}
+        selectNodesOnDrag={false}
+        zoomOnDoubleClick={false}
+        nodeDragThreshold={4}
+        nodesConnectable={false}
+        edgesFocusable={false}
+        // Cards are only deleted with their own button, and arrow keys would
+        // move a card without saving it
+        deleteKeyCode={null}
+        disableKeyboardA11y
+        attributionPosition="bottom-left"
+      >
+        <NodeToolbar nodeId={selectedCardIds} isVisible={showCombine} position={Position.Top} offset={12}>
+          <div className="lasso-action-pill">
             <button type="button" onClick={handleCombineWithAI}>Combine with AI</button>
           </div>
-        )}
-      </div>
+        </NodeToolbar>
+      </ReactFlow>
 
-      <div className="zoom-controls">
-        <button
-          className={`zoom-btn ${graphMode ? 'graph-active' : ''}`}
-          onClick={onToggleGraph}
-          title="Knowledge graph"
-        >
-          <GitFork size={14} />
-        </button>
-        <button className={`zoom-btn ${mode === 'lasso' ? 'mode-active' : ''}`} onClick={() => handleModeToggle('lasso')} title="Lasso mode">
-          <LassoSelect size={14} />
-        </button>
-        <button className="zoom-btn" onClick={zoomOut} title="Zoom out">
-          <ZoomOut size={16} />
-        </button>
-        <span className="zoom-level">{zoomDisplay}%</span>
-        <button className="zoom-btn" onClick={zoomIn} title="Zoom in">
-          <ZoomIn size={16} />
-        </button>
-        <button className="zoom-btn" onClick={resetView} title="Reset view">
-          <Maximize2 size={14} />
-        </button>
-      </div>
+      {cards.length === 0 && (
+        <div className="canvas-empty">
+          <Layout className="canvas-empty-icon" />
+          <div className="canvas-empty-text">
+            {activeCollectionId ? 'This collection is empty' : 'Your canvas is empty'}
+          </div>
+          <div className="canvas-empty-hint">
+            {activeCollectionId ? 'Save a link while viewing this collection to add cards here' : 'Paste a link in the sidebar to get started'}
+          </div>
+        </div>
+      )}
+
+      <CanvasControls
+        graphMode={graphMode}
+        onToggleGraph={onToggleGraph}
+        lassoMode={lassoMode}
+        onToggleLasso={() => setLassoMode(on => !on)}
+      />
 
       {ideaPicker.open && (
-        <div className="idea-picker-backdrop" onClick={() => setIdeaPicker({ open: false, loading: false, ideas: [], error: '' })}>
+        <div className="idea-picker-backdrop" onClick={() => setIdeaPicker(NO_IDEAS)}>
           <div className="idea-picker" onClick={e => e.stopPropagation()}>
             <h3>Pick an AI idea</h3>
             {ideaPicker.loading && <p>Generating ideas...</p>}
@@ -476,5 +414,13 @@ export default function Canvas({ cards, searchQuery, onPositionChange, onTagUpda
         </div>
       )}
     </div>
+  );
+}
+
+export default function Canvas(props) {
+  return (
+    <ReactFlowProvider>
+      <CanvasInner {...props} />
+    </ReactFlowProvider>
   );
 }
