@@ -32,6 +32,7 @@ export default function SummaryDrawer({
   const lastSavedRef = useRef('');
 
   const isNoteMode = card?.type === 'note';
+  const isIdeaMode = card?.type === 'idea';
 
   // Sync textarea when the card changes
   useEffect(() => {
@@ -101,7 +102,7 @@ export default function SummaryDrawer({
       />
       <aside className={`summary-drawer ${isOpen ? 'open' : ''}`} aria-hidden={!isOpen}>
         <div className="summary-drawer-header">
-          <h3>{isNoteMode ? 'Edit Note' : 'Deep Summary'}</h3>
+          <h3>{isNoteMode ? 'Edit Note' : isIdeaMode ? 'AI Idea' : 'Deep Summary'}</h3>
           <button type="button" className="summary-close-btn" onClick={handleClose}>
             <X size={16} />
           </button>
@@ -167,8 +168,42 @@ export default function SummaryDrawer({
           </>
         )}
 
+        {/* ===== IDEA MODE ===== */}
+        {isIdeaMode && (
+          <div className="summary-content">
+            {card.format && <span className="summary-read-time">{card.format}</span>}
+            <div className="summary-card-title">{card.title}</div>
+            {card.angle && (
+              <div className="summary-section">
+                <h4>Angle</h4>
+                <p className="summary-paragraph">{card.angle}</p>
+              </div>
+            )}
+            {card.outline?.length > 0 && (
+              <div className="summary-section">
+                <h4>Outline</h4>
+                <ul>
+                  {card.outline.map((point, idx) => (
+                    <li key={`${point}-${idx}`}>{point}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {card.tags?.length > 0 && (
+              <div className="summary-section">
+                <h4>Tags</h4>
+                <div className="summary-tags">
+                  {card.tags.map((tag, idx) => (
+                    <span key={`${tag}-${idx}`} className="summary-tag">{tag}</span>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* ===== SUMMARY MODE (existing behavior) ===== */}
-        {!isNoteMode && (
+        {!isNoteMode && !isIdeaMode && (
           <>
             {card && (
               <div className="summary-card-head">

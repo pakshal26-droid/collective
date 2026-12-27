@@ -221,12 +221,12 @@ export default function App() {
 
   const handleCardClick = useCallback((card) => {
     setActiveCardId(card.id);
-    // Notes open in edit mode — no summary fetch needed
-    if (card.type === 'note') {
+    // Notes open in edit mode and ideas show their own outline — no summary fetch needed
+    if (card.type === 'note' || card.type === 'idea') {
       setSummaryState({ status: 'idle', data: null });
       return;
     }
-    if (card.summary && typeof card.summary === 'object' && Array.isArray(card.summary.keyPoints)) {
+    if (card.summary && typeof card.summary === 'object' && card.summary.keyPoints?.length > 0) {
       setSummaryState({ status: 'success', data: card.summary });
       return;
     }

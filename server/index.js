@@ -251,20 +251,24 @@ Respond ONLY with valid JSON, no markdown fences.`;
 }
 
 async function fetchJinaMarkdown(url) {
-  const jinaApiKey = process.env.JINA_API_KEY;
-  const headers = {
-    'Accept': 'application/json',
-    'X-Return-Format': 'markdown',
-  };
-  if (jinaApiKey) {
-    headers.Authorization = `Bearer ${jinaApiKey}`;
-  }
-
-  const response = await fetch(`https://r.jina.ai/${url}`, {
+  const request = (apiKey) => fetch(`https://r.jina.ai/${url}`, {
     method: 'GET',
-    headers,
+    headers: {
+      'Accept': 'application/json',
+      'X-Return-Format': 'markdown',
+      ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
+    },
     signal: AbortSignal.timeout(20000),
   });
+
+  const jinaApiKey = process.env.JINA_API_KEY;
+  let response = await request(jinaApiKey);
+
+  // Bad key or no credit left: Jina also works without a key, at a lower rate limit
+  if (jinaApiKey && [401, 402, 403].includes(response.status)) {
+    console.warn(`[jina] key rejected (${response.status}), retrying without it`);
+    response = await request(null);
+  }
 
   if (!response.ok) {
     throw new Error(`Jina request failed with status ${response.status}`);
@@ -275,13 +279,6 @@ async function fetchJinaMarkdown(url) {
 
 async function generateDeepSummary(markdownText) {
   const truncated = truncateToWords(markdownText, 3000);
-  const fallback = {
-    summary: 'No summary available right now.',
-    keyPoints: [],
-    deepTags: [],
-    readTime: estimateReadTimeFromText(truncated),
-  };
-
   const prompt = `You are a research assistant. Given the content of a webpage, return a JSON object with:
 - summary: a 3-4 sentence summary of the main idea
 - keyPoints: array of 3-5 bullet point strings, each max 15 words
@@ -295,7 +292,7 @@ ${truncated}`;
   const parsed = await generateJsonWithRetry({
     prompt,
     taskName: 'generateDeepSummary',
-    fallback,
+    fallback: null,
     schema: {
       type: 'object',
       properties: {
@@ -308,11 +305,16 @@ ${truncated}`;
     },
   });
 
+  // Don't pass a placeholder off as a summary: it would be saved on the card
+  if (typeof parsed?.summary !== 'string' || !parsed.summary.trim()) {
+    throw new Error('AI did not return a summary');
+  }
+
   return {
-    summary: typeof parsed.summary === 'string' && parsed.summary.trim() ? parsed.summary : fallback.summary,
-    keyPoints: Array.isArray(parsed.keyPoints) ? parsed.keyPoints.slice(0, 5) : fallback.keyPoints,
-    deepTags: Array.isArray(parsed.deepTags) ? parsed.deepTags.slice(0, 6) : fallback.deepTags,
-    readTime: Number.isInteger(parsed.readTime) ? parsed.readTime : fallback.readTime,
+    summary: parsed.summary,
+    keyPoints: Array.isArray(parsed.keyPoints) ? parsed.keyPoints.slice(0, 5) : [],
+    deepTags: Array.isArray(parsed.deepTags) ? parsed.deepTags.slice(0, 6) : [],
+    readTime: Number.isInteger(parsed.readTime) ? parsed.readTime : estimateReadTimeFromText(truncated),
   };
 }
 
@@ -327,27 +329,6 @@ async function synthesiseIdeasFromCards(sourceCards) {
     tags: Array.isArray(card.tags) ? card.tags : [],
     url: card.url || '',
   }));
-
-  const fallback = [
-    {
-      title: 'The Psychology Behind Your Best Hooks',
-      format: 'Reel',
-      angle: 'Break down why certain ideas keep attention. Connect cognitive bias with practical examples.',
-      outline: ['Open with a common hook mistake', 'Reveal 2 psychology triggers', 'Show before-after hook examples'],
-    },
-    {
-      title: 'Turning Saved Insights Into Content Systems',
-      format: 'Carousel',
-      angle: 'Show how scattered saved links become a repeatable publishing system. Focus on clarity and process.',
-      outline: ['Map themes across saved cards', 'Group into content pillars', 'Create a weekly remix workflow'],
-    },
-    {
-      title: 'From Reading to Revenue Content Angles',
-      format: 'Thread',
-      angle: 'Translate research notes into positioning ideas that attract clients. Combine insight with execution.',
-      outline: ['Lead with one surprising finding', 'Tie insight to audience pain', 'Close with a concrete call to action'],
-    },
-  ];
 
   const prompt = `You are a creative content strategist for a personal brand focused on marketing psychology.
 Given a set of saved ideas and articles, generate 3 specific content ideas that creatively combine themes across these sources.
@@ -364,7 +345,7 @@ ${JSON.stringify(context)}`;
   const parsed = await generateJsonWithRetry({
     prompt,
     taskName: 'synthesiseIdeas',
-    fallback,
+    fallback: null,
     schema: {
       type: 'array',
       minItems: 3,
@@ -382,12 +363,14 @@ ${JSON.stringify(context)}`;
     },
   });
 
-  if (!Array.isArray(parsed) || parsed.length === 0) return fallback;
-  return parsed.slice(0, 3).map((idea, idx) => ({
-    title: idea?.title || fallback[idx % fallback.length].title,
-    format: idea?.format || fallback[idx % fallback.length].format,
-    angle: idea?.angle || fallback[idx % fallback.length].angle,
-    outline: Array.isArray(idea?.outline) ? idea.outline.slice(0, 4) : fallback[idx % fallback.length].outline,
+  const ideas = (Array.isArray(parsed) ? parsed : []).filter(idea => idea?.title && idea?.angle);
+  if (ideas.length === 0) throw new Error('AI did not return any ideas');
+
+  return ideas.slice(0, 3).map(idea => ({
+    title: idea.title,
+    format: idea.format || 'Thread',
+    angle: idea.angle,
+    outline: Array.isArray(idea.outline) ? idea.outline.slice(0, 4) : [],
   }));
 }
 
@@ -593,7 +576,8 @@ app.post('/api/summarise', requireAuth, async (req, res) => {
     if (!card) return res.status(404).json({ error: 'Card not found' });
 
     const cached = card.summary;
-    if (cached && typeof cached === 'object' && Array.isArray(cached.keyPoints) && Array.isArray(cached.deepTags)) {
+    // No key points means an earlier attempt failed, so try again
+    if (cached && typeof cached === 'object' && cached.keyPoints?.length > 0 && Array.isArray(cached.deepTags)) {
       return res.json(cached);
     }
 
@@ -651,20 +635,7 @@ app.post('/api/synthesise', requireAuth, async (req, res) => {
     }
 
     const ideas = await synthesiseIdeasFromCards(cards);
-    // Insert each idea as a new card
-    for (const idea of ideas) {
-      const cleanIdea = sanitizeForSupabase({
-        ...idea,
-        id: Date.now().toString() + Math.random().toString(36).substr(2, 9),
-        type: 'idea',
-        source: 'ai-generated',
-        position: {
-          x: 100 + Math.random() * 600,
-          y: 100 + Math.random() * 600,
-        },
-      });
-      await supabase.from('cards').insert({ ...cleanIdea, user_id: req.userId });
-    }
+    // These are only suggestions: the app saves the one the user picks via POST /api/cards
     return res.json({ ideas });
   } catch (err) {
     console.error('[synthesise] Error:', err.message);
