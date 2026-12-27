@@ -586,7 +586,9 @@ app.post('/api/summarise', requireAuth, async (req, res) => {
   try {
     const { data: card, error } = await supabase
       .from('cards').select('*')
-      .eq('id', cardId).single();
+      .eq('id', cardId)
+      .eq('user_id', req.userId)
+      .maybeSingle();
     if (error) return res.status(500).json({ error: error.message });
     if (!card) return res.status(404).json({ error: 'Card not found' });
 
@@ -607,7 +609,7 @@ app.post('/api/summarise', requireAuth, async (req, res) => {
 
       // Long note — generate deep summary from text directly
       const summary = await generateDeepSummary(noteText);
-      await supabase.from('cards').update({ summary }).eq('id', cardId);
+      await supabase.from('cards').update({ summary }).eq('id', cardId).eq('user_id', req.userId);
       return res.json(summary);
     }
 
@@ -621,7 +623,8 @@ app.post('/api/summarise', requireAuth, async (req, res) => {
 
     await supabase.from('cards')
       .update({ summary })
-      .eq('id', cardId);
+      .eq('id', cardId)
+      .eq('user_id', req.userId);
 
     return res.json(summary);
   } catch (err) {
@@ -891,23 +894,6 @@ app.delete('/api/collections/:id', requireAuth, async (req, res) => {
       .eq('user_id', req.userId);
     if (error) return res.status(500).json({ error: error.message });
     res.json({ success: true });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// One-time migration endpoint
-app.post('/api/migrate', async (req, res) => {
-  try {
-    const fs = await import('fs');
-    const cardsPath = join(__dirname, 'cards.json');
-    const cards = JSON.parse(fs.readFileSync(cardsPath, 'utf-8'));
-    const cleanedCards = cards.map(sanitizeForSupabase);
-    const { data, error } = await supabase
-      .from('cards')
-      .upsert(cleanedCards, { onConflict: 'id' });
-    if (error) return res.status(500).json({ error: error.message });
-    res.json({ migrated: data.length });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

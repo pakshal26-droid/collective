@@ -51,20 +51,6 @@ export default function SummaryDrawer({
     }
   }, [isOpen, isNoteMode]);
 
-  // Escape key to close
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        // Save before closing if note changed
-        if (isNoteMode) saveNote();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose, isNoteMode]); // eslint-disable-line react-hooks/exhaustive-deps
-
   const saveNote = useCallback(() => {
     if (!card || !isNoteMode || !onNoteUpdate) return;
     if (noteText === lastSavedRef.current) return; // No changes
@@ -79,6 +65,20 @@ export default function SummaryDrawer({
     });
     lastSavedRef.current = noteText;
   }, [card, isNoteMode, noteText, onNoteUpdate]);
+
+  // Escape key to close
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        // Save before closing if note changed
+        if (isNoteMode) saveNote();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose, isNoteMode, saveNote]);
 
   // Save on blur of textarea
   const handleBlur = useCallback(() => {
